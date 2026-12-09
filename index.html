@@ -252,9 +252,10 @@ function savePNG(){
   if(!fallbackImg(c,name)) dlLink(c.toDataURL('image/png'),name);
 }
 // แสดงรูปเต็มจอในหน้าเดิม -> แตะค้างบันทึก (ปลอดภัยสุด ใช้ได้ทุกเบราว์เซอร์รวม LINE in-app)
-function fallbackImg(c,name){
+// แสดงรูปเต็มจอให้แตะค้างบันทึก (ใช้ได้แม้ download/clipboard ถูกบล็อกใน LINE)
+function fallbackImg(src, name){
   try{
-    var d=c.toDataURL('image/png');
+    var d = (typeof src === 'string') ? src : src.toDataURL('image/png');
     var old=document.getElementById('cjSaveView'); if(old) old.remove();
     var w=document.createElement('div');
     w.id='cjSaveView';
@@ -263,7 +264,7 @@ function fallbackImg(c,name){
     bar.style.cssText='position:sticky;top:0;background:#111;padding:10px 12px;display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid #333';
     var box=document.createElement('div');
     box.style.cssText='color:#fff;font:600 14px system-ui,sans-serif;text-align:left';
-    box.appendChild(document.createTextNode('แตะค้างที่รูป \u2192 บันทึกภาพ'));
+    box.appendChild(document.createTextNode('แตะค้างที่รูป \u2192 "บันทึกภาพ"'));
     var sub=document.createElement('div');
     sub.style.cssText='color:#9ab;font:12px system-ui,sans-serif;margin-top:2px';
     sub.textContent=name;
@@ -329,12 +330,29 @@ function shareIt(){
 
 /* คอมพิวเตอร์: คัดลอกรูปเข้าคลิปบอร์ด เอาไปวางใน LINE/Word ได้ทันที */
 function copyImage(blob, name){
+  var isMobile = /Android|iPhone|iPad|iPod|Line\//i.test(navigator.userAgent);
   if(navigator.clipboard && window.ClipboardItem){
     navigator.clipboard.write([new ClipboardItem({'image/png': blob})])
-      .then(function(){ toast('คัดลอกรูปแล้ว — ไปวาง (Ctrl+V) ใน LINE ได้เลย'); _busy=false; })
-      .catch(function(){ downloadBlob(blob, name); });
+      .then(function(){
+        toast(isMobile
+          ? 'คัดลอกรูปแล้ว — ถ้าวางใน LINE ไม่ได้ ให้แตะค้างที่รูปในหน้าถัดไป'
+          : 'คัดลอกรูปแล้ว — กด Ctrl+V ใน LINE ได้เลย');
+        _busy=false;
+        if(isMobile){ showImg(blob, name); }   // มือถือ: เปิดรูปให้แตะค้างเซฟด้วย
+      })
+      .catch(function(){ showImg(blob, name); });
   } else {
-    downloadBlob(blob, name);
+    showImg(blob, name);
+  }
+}
+// แสดงรูปจาก blob (มือถือ: แตะค้างบันทึกได้แน่นอน)
+function showImg(blob, name){
+  try{
+    var url = URL.createObjectURL(blob);
+    fallbackImg(url, name);
+    _busy=false;
+  }catch(e){
+    try{ downloadBlob(blob, name); }catch(e2){ toast('บันทึกไม่ได้ — ลองเปิดใน Chrome/Safari'); }
   }
 }
 function downloadBlob(blob, name){
