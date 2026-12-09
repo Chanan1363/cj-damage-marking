@@ -106,6 +106,7 @@
 </div>
 
 <div class="bar noprint">
+  <button class="btn main" onclick="shareIt()">ส่ง / แชร์</button>
   <button class="btn main" onclick="savePNG()">บันทึกภาพ PNG</button>
   <button class="btn alt" onclick="window.print()">พิมพ์ A4 / PDF</button>
   <button class="btn alt" onclick="saveJSON()">ดาวน์โหลด JSON</button>
@@ -228,6 +229,27 @@ function savePNG(){
   a.download='damage_'+(state.cno||'contract').replace(/[^\w#-]/g,'')+'_'+state.mode+'.png';
   a.href=c.toDataURL('image/png'); a.click();
 }
+async function shareIt(){
+  cv().toBlob(async function(blob){
+    var tag=(state.cno||'contract').replace(/[^\w#-]/g,'');
+    var png=new File([blob], 'damage_'+tag+'_'+state.mode+'.png', {type:'image/png'});
+    var json=new File([new Blob([JSON.stringify({contract:state.cno,date:state.date,mode:state.mode,
+                 marks:state.marks,ink:state.ink},null,1)],{type:'application/json'})], 'damage_'+tag+'.json');
+    try{
+      if(navigator.canShare && navigator.canShare({files:[png,json]})){
+        await navigator.share({files:[png,json], title:'CJ damage marking',
+                               text:'เลขที่สัญญา '+(state.cno||'-')+' · '+(state.mode==='pickup'?'รับรถ':'คืนรถ')});
+        return;
+      }
+      if(navigator.share){
+        await navigator.share({title:'CJ damage marking', text:'เลขที่สัญญา '+(state.cno||'-')});
+        return;
+      }
+    }catch(e){}
+    savePNG();
+  }, 'image/png');
+}
+
 function saveJSON(){
   var blob=new Blob([JSON.stringify({contract:state.cno,date:state.date,marks:state.marks,ink:state.ink},null,1)],{type:'application/json'});
   var a=document.createElement('a'); a.download='damage_'+(state.cno||'contract').replace(/[^\w#-]/g,'')+'.json';
