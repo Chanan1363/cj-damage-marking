@@ -71,6 +71,7 @@
       <button class="tool" id="tDot" onclick="setTool('dot')">📍 หมุดเลข</button>
       <button class="tool" onclick="undo()">↶ เลิกทำ</button>
       <button class="tool" onclick="clearInk()">ล้างเส้น</button>
+      <button class="tool" onclick="copyLink()">🔗 ลิงก์สัญญา</button>
       <span style="display:flex;gap:6px;margin-left:auto">
         <span class="swatch on" data-c="#d64545" style="background:#d64545" onclick="setColor(this)"></span>
         <span class="swatch" data-c="#1c7ed6" style="background:#1c7ed6" onclick="setColor(this)"></span>
@@ -285,6 +286,16 @@ function downloadBlob(blob, name){
   toast('บันทึกภาพแล้ว: '+name); _busy=false;
 }
 
+function copyLink(){
+  var digits=(state.cno||'').replace(/[^\d]/g,'');
+  if(!digits){ toast('ใส่เลขสัญญาก่อน แล้วกดอีกครั้ง'); return; }
+  var url = location.origin + location.pathname + '?c=' + digits;
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(url).then(function(){ toast('คัดลอกลิงก์แล้ว: '+url); },
+                                            function(){ prompt('คัดลอกลิงก์นี้:', url); });
+  } else { prompt('คัดลอกลิงก์นี้:', url); }
+}
+
 function saveJSON(){
   var blob=new Blob([JSON.stringify({contract:state.cno,date:state.date,marks:state.marks,ink:state.ink},null,1)],{type:'application/json'});
   var a=document.createElement('a'); a.download='damage_'+(state.cno||'contract').replace(/[^\w#-]/g,'')+'.json';
@@ -301,6 +312,12 @@ function load(){
 
 /* ---------- init ---------- */
 load();
+/* ผูกสัญญาจากลิงก์: ...?c=3757807 หรือ ...#c=3757807 */
+(function(){
+  var q = new URLSearchParams(location.search);
+  var c = q.get('c') || (location.hash.match(/c=([\w#-]+)/)||[])[1];
+  if(c){ state.cno = c.charAt(0)==='#' ? c : '#'+c.replace(/^#/,''); }
+})();
 if(!state.date) state.date=today();
 document.getElementById('cno').value=state.cno||'';
 document.getElementById('cdate').value=state.date||'';
