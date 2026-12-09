@@ -420,7 +420,7 @@ var _canShare=false;
 try{ var _f=new File([new Blob(['x'],{type:'image/png'})],'a.png',{type:'image/png'});
      _canShare = !!(navigator.canShare && navigator.canShare({files:[_f]})); }catch(e){ _canShare=false; }
 var _sb=document.getElementById('shareBtn');
-if(_sb && !_canShare){ _sb.textContent='คัดลอกรูป'; }
+/* คงชื่อปุ่ม "ส่ง / แชร์" ไว้เสมอ — เครื่องที่ไม่รองรับจะคัดลอกรูป/เปิดภาพให้บันทึกแทน */
 loadBase(); setMode(state.mode||'pickup');
 window.addEventListener('resize', fitCanvas);
 window.addEventListener('beforeprint', function(){ fitCanvas(); });
