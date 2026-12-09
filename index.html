@@ -236,30 +236,53 @@ var _busy=false;
 function toast(msg){
   var t=document.getElementById('toast');
   if(!t) return; t.textContent=msg; t.style.display='block';
-  clearTimeout(t._h); t._h=setTimeout(function(){ t.style.display='none'; }, 2600);
+  clearTimeout(t._h); t._h=setTimeout(function(){ t.style.display='none'; }, 3000);
 }
 function stamp(){ var d=new Date();
   return ('0'+d.getDate()).slice(-2)+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getHours()).slice(-2)+('0'+d.getMinutes()).slice(-2); }
+function b64ToBlob(dataUrl){
+  var parts=dataUrl.split(','), bin=atob(parts[1]), u=new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+  return new Blob([u], {type:'image/png'});
+}
+function fileBase(){ return 'damage_'+(state.cno||'contract').replace(/[^\w#-]/g,'')+'_'+state.mode+'_'+stamp(); }
 
+/* แชร์: ไม่ต้องบันทึกก่อน — สร้างรูปในหน่วยความจำแล้วส่งเลย
+   ออกแบบให้ navigator.share ถูกเรียกในจังหวะที่ผู้ใช้กด (ไม่ผ่าน callback async) ไม่งั้นมือถือจะปฏิเสธ */
 function shareIt(){
-  cv().toBlob(async function(blob){
-    var tag=(state.cno||'contract').replace(/[^\w#-]/g,'');
-    var png=new File([blob], 'damage_'+tag+'_'+state.mode+'.png', {type:'image/png'});
-    var json=new File([new Blob([JSON.stringify({contract:state.cno,date:state.date,mode:state.mode,
-                 marks:state.marks,ink:state.ink},null,1)],{type:'application/json'})], 'damage_'+tag+'.json');
-    try{
-      if(navigator.canShare && navigator.canShare({files:[png,json]})){
-        await navigator.share({files:[png,json], title:'CJ damage marking',
-                               text:'เลขที่สัญญา '+(state.cno||'-')+' · '+(state.mode==='pickup'?'รับรถ':'คืนรถ')});
-        return;
-      }
-      if(navigator.share){
-        await navigator.share({title:'CJ damage marking', text:'เลขที่สัญญา '+(state.cno||'-')});
-        return;
-      }
-    }catch(e){ if(e && e.name==='AbortError'){ _busy=false; return; } }
-    savePNG();
-  }, 'image/png');
+  if(_busy) return; _busy=true; setTimeout(function(){_busy=false;}, 3000);
+  var name = fileBase()+'.png';
+  var blob = b64ToBlob(cv().toDataURL('image/png'));
+  var file = null;
+  try{ file = new File([blob], name, {type:'image/png'}); }catch(e){ file=null; }
+
+  if(file && navigator.canShare && navigator.canShare({files:[file]}) && navigator.share){
+    navigator.share({files:[file], title:'CJ damage marking',
+                     text:'เลขที่สัญญา '+(state.cno||'-')+' · '+(state.mode==='pickup'?'รับรถ':'คืนรถ')})
+      .then(function(){ toast('ส่งแล้ว'); _busy=false; })
+      .catch(function(err){
+        if(err && err.name==='AbortError'){ _busy=false; return; }
+        copyImage(blob, name);
+      });
+    return;
+  }
+  copyImage(blob, name);
+}
+
+/* คอมพิวเตอร์: คัดลอกรูปเข้าคลิปบอร์ด เอาไปวางใน LINE/Word ได้ทันที */
+function copyImage(blob, name){
+  if(navigator.clipboard && window.ClipboardItem){
+    navigator.clipboard.write([new ClipboardItem({'image/png': blob})])
+      .then(function(){ toast('คัดลอกรูปแล้ว — ไปวาง (Ctrl+V) ใน LINE ได้เลย'); _busy=false; })
+      .catch(function(){ downloadBlob(blob, name); });
+  } else {
+    downloadBlob(blob, name);
+  }
+}
+function downloadBlob(blob, name){
+  var a=document.createElement('a');
+  a.download=name; a.href=URL.createObjectURL(blob); a.click();
+  toast('บันทึกภาพแล้ว: '+name); _busy=false;
 }
 
 function saveJSON(){
@@ -289,7 +312,8 @@ document.querySelectorAll('.swatch').forEach(function(s){ if(s.dataset.c===state
 var _canShare=false;
 try{ var _f=new File([new Blob(['x'],{type:'image/png'})],'a.png',{type:'image/png'});
      _canShare = !!(navigator.canShare && navigator.canShare({files:[_f]})); }catch(e){ _canShare=false; }
-if(!_canShare){ var sb=document.getElementById('shareBtn'); if(sb){ sb.style.display='none'; } }
+var _sb=document.getElementById('shareBtn');
+if(_sb && !_canShare){ _sb.textContent='คัดลอกรูป'; }
 loadBase(); setMode(state.mode||'pickup');
 window.addEventListener('resize', fitCanvas);
 window.addEventListener('beforeprint', function(){ fitCanvas(); });
