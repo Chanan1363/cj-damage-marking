@@ -228,10 +228,67 @@ function render(){
 function savePNG(){
   if(_busy) return; _busy=true; setTimeout(function(){_busy=false;}, 1500);
   var c=cv();
-  var a=document.createElement('a');
-  a.download='damage_'+(state.cno||'contract').replace(/[^\w#-]/g,'')+'_'+state.mode+'_'+stamp()+'.png';
-  a.href=c.toDataURL('image/png'); a.click();
-  toast('บันทึกภาพแล้ว: '+a.download);
+  var name='damage_'+(state.cno||'contract').replace(/[^\w#-]/g,'')+'_'+state.mode+'_'+stamp()+'.png';
+  // 1) Web Share API — ใช้ได้บนมือถือ (Safari/Chrome/LINE บางเวอร์ชัน): แชร์เข้า LINE/Photos/ไฟล์
+  try{
+    if(c.toBlob && navigator.canShare){
+      c.toBlob(function(blob){
+        var shared=false;
+        try{
+          var f=new File([blob],name,{type:'image/png'});
+          if(navigator.canShare({files:[f]})){
+            shared=true;
+            navigator.share({files:[f],title:'มาร์คแผลรถ CJ',text:name})
+              .then(function(){ toast('บันทึก/แชร์แล้ว'); })
+              .catch(function(){ if(!fallbackImg(c,name)) dlLink(c.toDataURL('image/png'),name); });
+          }
+        }catch(e){ shared=false; }
+        if(!shared){ if(!fallbackImg(c,name)) dlLink(c.toDataURL('image/png'),name); }
+      },'image/png');
+      return;
+    }
+  }catch(e){}
+  // 2) เปิดรูปในแท็บใหม่ → แตะค้างเพื่อบันทึก (iOS/Android รองรับ)
+  if(!fallbackImg(c,name)) dlLink(c.toDataURL('image/png'),name);
+}
+// แสดงรูปเต็มจอในหน้าเดิม -> แตะค้างบันทึก (ปลอดภัยสุด ใช้ได้ทุกเบราว์เซอร์รวม LINE in-app)
+function fallbackImg(c,name){
+  try{
+    var d=c.toDataURL('image/png');
+    var old=document.getElementById('cjSaveView'); if(old) old.remove();
+    var w=document.createElement('div');
+    w.id='cjSaveView';
+    w.style.cssText='position:fixed;inset:0;z-index:99999;background:#111;overflow:auto;-webkit-overflow-scrolling:touch;text-align:center';
+    var bar=document.createElement('div');
+    bar.style.cssText='position:sticky;top:0;background:#111;padding:10px 12px;display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid #333';
+    var box=document.createElement('div');
+    box.style.cssText='color:#fff;font:600 14px system-ui,sans-serif;text-align:left';
+    box.appendChild(document.createTextNode('แตะค้างที่รูป \u2192 บันทึกภาพ'));
+    var sub=document.createElement('div');
+    sub.style.cssText='color:#9ab;font:12px system-ui,sans-serif;margin-top:2px';
+    sub.textContent=name;
+    box.appendChild(sub);
+    var btn=document.createElement('button');
+    btn.textContent='ปิด';
+    btn.style.cssText='background:#0b5cab;color:#fff;border:0;border-radius:8px;padding:10px 16px;font:600 14px system-ui,sans-serif';
+    btn.onclick=function(){ w.remove(); };
+    bar.appendChild(box); bar.appendChild(btn);
+    var img=document.createElement('img');
+    img.src=d;
+    img.style.cssText='max-width:100%;height:auto;display:block;margin:0 auto';
+    w.appendChild(bar); w.appendChild(img);
+    document.body.appendChild(w);
+    toast('แตะค้างที่รูปเพื่อบันทึก');
+    return true;
+  }catch(e){ return false; }
+}
+// ทางสุดท้าย: ลิงก์ดาวน์โหลดปกติ
+function dlLink(href,name){
+  try{
+    var a=document.createElement('a'); a.download=name; a.href=href;
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('บันทึกภาพ: '+name);
+  }catch(e){ toast('บันทึกไม่ได้ — ลองเปิดใน Chrome/Safari'); }
 }
 var _busy=false;
 function toast(msg){
@@ -297,9 +354,42 @@ function copyLink(){
 }
 
 function saveJSON(){
-  var blob=new Blob([JSON.stringify({contract:state.cno,date:state.date,marks:state.marks,ink:state.ink},null,1)],{type:'application/json'});
-  var a=document.createElement('a'); a.download='damage_'+(state.cno||'contract').replace(/[^\w#-]/g,'')+'.json';
-  a.href=URL.createObjectURL(blob); a.click();
+  var name='damage_'+(state.cno||'contract').replace(/[^\w#-]/g,'')+'.json';
+  var txt=JSON.stringify({contract:state.cno,date:state.date,marks:state.marks,ink:state.ink},null,1);
+  // มือถือ: แชร์ไฟล์ JSON ได้ถ้ารองรับ ไม่งั้นให้ดาวน์โหลด/เปิดในแท็บใหม่
+  try{
+    var blob=new Blob([txt],{type:'application/json'});
+    if(navigator.canShare){
+      try{
+        var f=new File([blob],name,{type:'application/json'});
+        if(navigator.canShare({files:[f]})){
+          navigator.share({files:[f],title:name}).catch(function(){ jsonOpen(txt,name); });
+          return;
+        }
+      }catch(e){}
+    }
+  }catch(e){}
+  jsonOpen(txt,name);
+}
+// เปิด JSON ในแท็บใหม่ (คัดลอก/บันทึกได้) แทนการดาวน์โหลดที่ถูกบล็อก
+function jsonOpen(txt,name){
+  try{
+    var w=window.open('','_blank');
+    if(w){
+      w.document.write('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'
+        +'<body style="margin:0;background:#111;color:#eee;font-family:monospace">'
+        +'<p style="padding:10px;font-size:14px;margin:0">'+name+' — คัดลอกข้อความด้านล่างเก็บไว้</p>'
+        +'<textarea style="width:100%;height:75vh;background:#000;color:#0f0;border:0;padding:8px;font-size:12px">'
+        +txt.replace(/</g,'&lt;')+'</textarea>');
+      w.document.close();
+      toast('คัดลอก JSON จากแท็บใหม่');
+      return;
+    }
+  }catch(e){}
+  var a=document.createElement('a');
+  a.href='data:application/json;charset=utf-8,'+encodeURIComponent(txt);
+  a.download=name; document.body.appendChild(a); a.click(); a.remove();
+  toast('บันทึก JSON: '+name);
 }
 function save(){ try{ localStorage.setItem('cj_damage_v3', JSON.stringify(state)); }catch(e){} }
 function load(){
