@@ -105,8 +105,9 @@
 
 </div>
 
+<div id="toast" style="display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:78px;background:#24344d;color:#fff;padding:10px 14px;border-radius:10px;font-size:13.5px;z-index:60;max-width:92vw;text-align:center"></div>
 <div class="bar noprint">
-  <button class="btn main" onclick="shareIt()">ส่ง / แชร์</button>
+  <button class="btn main" id="shareBtn" onclick="shareIt()">ส่ง / แชร์</button>
   <button class="btn main" onclick="savePNG()">บันทึกภาพ PNG</button>
   <button class="btn alt" onclick="window.print()">พิมพ์ A4 / PDF</button>
   <button class="btn alt" onclick="saveJSON()">ดาวน์โหลด JSON</button>
@@ -224,12 +225,23 @@ function render(){
 
 /* ---------- PNG ---------- */
 function savePNG(){
+  if(_busy) return; _busy=true; setTimeout(function(){_busy=false;}, 1500);
   var c=cv();
   var a=document.createElement('a');
-  a.download='damage_'+(state.cno||'contract').replace(/[^\w#-]/g,'')+'_'+state.mode+'.png';
+  a.download='damage_'+(state.cno||'contract').replace(/[^\w#-]/g,'')+'_'+state.mode+'_'+stamp()+'.png';
   a.href=c.toDataURL('image/png'); a.click();
+  toast('บันทึกภาพแล้ว: '+a.download);
 }
-async function shareIt(){
+var _busy=false;
+function toast(msg){
+  var t=document.getElementById('toast');
+  if(!t) return; t.textContent=msg; t.style.display='block';
+  clearTimeout(t._h); t._h=setTimeout(function(){ t.style.display='none'; }, 2600);
+}
+function stamp(){ var d=new Date();
+  return ('0'+d.getDate()).slice(-2)+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getHours()).slice(-2)+('0'+d.getMinutes()).slice(-2); }
+
+function shareIt(){
   cv().toBlob(async function(blob){
     var tag=(state.cno||'contract').replace(/[^\w#-]/g,'');
     var png=new File([blob], 'damage_'+tag+'_'+state.mode+'.png', {type:'image/png'});
@@ -245,7 +257,7 @@ async function shareIt(){
         await navigator.share({title:'CJ damage marking', text:'เลขที่สัญญา '+(state.cno||'-')});
         return;
       }
-    }catch(e){}
+    }catch(e){ if(e && e.name==='AbortError'){ _busy=false; return; } }
     savePNG();
   }, 'image/png');
 }
@@ -274,6 +286,10 @@ document.getElementById('cdate').addEventListener('input',function(){state.date=
 setTool(state.tool||'pen');
 document.querySelectorAll('.swatch').forEach(function(s){ if(s.dataset.c===state.color){
   document.querySelectorAll('.swatch').forEach(function(x){x.className='swatch';}); s.className='swatch on'; }});
+var _canShare=false;
+try{ var _f=new File([new Blob(['x'],{type:'image/png'})],'a.png',{type:'image/png'});
+     _canShare = !!(navigator.canShare && navigator.canShare({files:[_f]})); }catch(e){ _canShare=false; }
+if(!_canShare){ var sb=document.getElementById('shareBtn'); if(sb){ sb.style.display='none'; } }
 loadBase(); setMode(state.mode||'pickup');
 window.addEventListener('resize', fitCanvas);
 window.addEventListener('beforeprint', function(){ fitCanvas(); });
